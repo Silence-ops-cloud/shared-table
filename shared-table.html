@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>共享表格</title>
+<style>
+:root{--pri:#0f766e;--pri-l:#14b8a6;--pri-bg:#f0fdfa;--bg:#f1f5f9;--card:#fff;--border:#e2e8f0;--text:#0f172a;--muted:#64748b;--danger:#dc2626;--ok:#059669;--radius:8px}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column}
+
+/* header */
+.hd{background:var(--card);border-bottom:1px solid var(--border);padding:12px 24px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:20}
+.hd h1{font-size:18px;font-weight:700;display:flex;align-items:center;gap:8px}
+.hd h1 svg{width:22px;height:22px;color:var(--pri)}
+.status{font-size:12px;display:flex;align-items:center;gap:4px;color:var(--muted)}
+.status .dot{width:6px;height:6px;border-radius:50%;background:#94a3b8}
+.status.on .dot{background:var(--ok);box-shadow:0 0 4px var(--ok)}
+.hd-right{display:flex;gap:8px}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:4px;padding:6px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);color:var(--text);font-size:13px;cursor:pointer;transition:all .15s;white-space:nowrap}
+.btn:hover{background:var(--bg);border-color:#cbd5e1}
+.btn-p{background:var(--pri);color:#fff;border-color:var(--pri)}
+.btn-p:hover{background:var(--pri-l);border-color:var(--pri-l)}
+.btn-d{color:var(--danger);border-color:var(--danger)}
+.btn-d:hover{background:#fef2f2}
+.btn svg{width:14px;height:14px}
+
+/* toolbar */
+.tb{background:var(--card);border-bottom:1px solid var(--border);padding:8px 24px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.tb-g{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sep{width:1px;height:20px;background:var(--border)}
+
+/* table */
+.tc{flex:1;padding:16px 24px;overflow:auto}
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);border-radius:var(--radius);border:1px solid var(--border);overflow:hidden}
+thead th{background:#f8fafc;padding:8px 12px;font-size:13px;font-weight:600;color:var(--muted);text-align:left;border-bottom:2px solid var(--border);position:sticky;top:0;z-index:5;user-select:none}
+thead th:first-child{width:36px;text-align:center;padding:8px 4px}
+thead th .col-del{display:none;margin-left:4px;cursor:pointer;color:var(--danger);font-size:16px;line-height:1}
+thead th:hover .col-del{display:inline}
+tbody td{padding:4px 12px;font-size:14px;border-bottom:1px solid var(--border);min-width:80px;max-width:300px;height:34px;transition:background .1s}
+tbody td:first-child{text-align:center;padding:4px;width:36px}
+tbody tr:hover td{background:var(--pri-bg)}
+tbody tr.selected td{background:#ccfbf1}
+td[contenteditable]:focus{outline:2px solid var(--pri);outline-offset:-2px;background:#fff;border-radius:2px}
+td[contenteditable]:empty::before{content:attr(data-placeholder);color:#cbd5e1;font-style:italic}
+input[type=checkbox]{accent-color:var(--pri);cursor:pointer}
+thead th.editable{cursor:text}
+thead th.editable:focus{outline:2px solid var(--pri);outline-offset:-2px;background:#fff}
+
+/* footer */
+.ft{background:var(--card);border-top:1px solid var(--border);padding:8px 24px;display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted)}
+
+/* modal */
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(15,23,42,.4);z-index:100;justify-content:center;align-items:center}
+.modal-bg.show{display:flex}
+.modal{background:var(--card);border-radius:12px;padding:24px;width:90%;max-width:480px;box-shadow:0 20px 60px rgba(0,0,0,.15)}
+.modal h2{font-size:16px;margin-bottom:16px}
+.modal .fg{margin-bottom:12px}
+.modal label{display:block;font-size:13px;font-weight:600;margin-bottom:4px;color:var(--muted)}
+.modal input,.modal select{width:100%;padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius);font-size:14px}
+.modal input:focus,.modal select:focus{outline:2px solid var(--pri);border-color:var(--pri)}
+.modal .help{font-size:12px;color:var(--muted);margin-top:4px}
+.modal .help a{color:var(--pri)}
+.modal .ma{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.drop-zone{border:2px dashed var(--border);border-radius:var(--radius);padding:40px;text-align:center;color:var(--muted);cursor:pointer;transition:border-color .2s}
+.drop-zone:hover,.drop-zone.dragover{border-color:var(--pri);color:var(--pri)}
+
+/* toast */
+.toast-c{position:fixed;top:16px;right:16px;z-index:200;display:flex;flex-direction:column;gap:8px}
+.toast{padding:10px 16px;border-radius:var(--radius);font-size:13px;color:#fff;animation:toastin .3s;box-shadow:0 4px 12px rgba(0,0,0,.15);max-width:320px}
+.toast.ok{background:var(--ok)}.toast.err{background:var(--danger)}.toast.info{background:var(--pri)}
+@keyframes toastin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+
+/* responsive */
+@media(max-width:640px){
+  .hd,.tb,.tc,.ft{padding-left:12px;padding-right:12px}
+  .tb-g{gap:4px}
+  .btn{padding:5px 8px;font-size:12px}
+  .hide-m{display:none!important}
+}
+</style>
+</head>
+<body>
+
+<div class="hd">
+  <h1>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+    共享表格
+  </h1>
+  <div style="display:flex;align-items:center;gap:12px">
+    <span class="status" id="status"><span class="dot"></span>本地模式</span>
+    <div class="hd-right">
+      <button class="btn" onclick="showSettings()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.73 12.73 1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+        设置
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="tb">
+  <div class="tb-g">
+    <button class="btn btn-p" onclick="addRow()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      添加行
+    </button>
+    <button class="btn" onclick="addColumn()">+ 列</button>
+    <button class="btn btn-d" onclick="deleteSelected()">删除选中</button>
+    <span class="sep hide-m"></span>
+    <button class="btn hide-m" onclick="undoAction()">撤销</button>
+  </div>
+  <div class="tb-g">
+    <button class="btn" onclick="exportCSV()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      下载CSV
+    </button>
+    <button class="btn" onclick="exportJSON()">导出JSON</button>
+    <button class="btn" onclick="showImport()">导入</button>
+    <span class="sep hide-m"></span>
+    <button class="btn btn-p hide-m" onclick="shareLink()">分享链接</button>
+  </div>
+</div>
+
+<div class="tc">
+  <table id="mainTable">
+    <thead id="thead"></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+
+<div class="ft">
+  <span id="info">0 行 · 0 列</span>
+  <span id="savedAt"></span>
+</div>
+
+<div class="toast-c" id="toastC"></div>
+
+<!-- settings modal -->
+<div class="modal-bg" id="settingsModal">
+  <div class="modal">
+    <h2>设置</h2>
+    <div class="fg">
+      <label>存储模式</label>
+      <select id="modeSelect" onchange="toggleCloudFields()">
+        <option value="local">本地存储（仅自己可见）</option>
+        <option value="cloud">腾讯云开发（多人共享）</option>
+      </select>
+    </div>
+    <div id="cloudFields" style="display:none">
+      <div class="fg">
+        <label>CloudBase 环境ID</label>
+        <input type="text" id="envId" placeholder="例如 env-xxxxxx">
+        <p class="help">前往 <a href="https://console.cloud.tencent.com/tcb" target="_blank">腾讯云开发控制台</a> 创建免费环境，选择「基础版」（免费额度足够个人使用）</p>
+      </div>
+      <div class="fg">
+        <label>数据表名称</label>
+        <input type="text" id="tableName" placeholder="例如：签到表、报名表" value="默认表格">
+        <p class="help">同一环境下可用不同名称管理多个表格</p>
+      </div>
+      <div style="background:#f0fdfa;border-radius:8px;padding:12px;font-size:12px;color:var(--pri);margin-bottom:12px">
+        <strong>首次配置步骤：</strong><br>
+        1. 创建 CloudBase 环境（选择基础版-免费）<br>
+        2. 进入「数据库」→ 新建集合 <code>shared_tables</code><br>
+        3. 进入「用户管理」→「登录设置」→ 开启「匿名登录」<br>
+        4. 将此文件上传到「静态网站托管」<br>
+        5. 填入环境ID，点击保存
+      </div>
+    </div>
+    <div class="ma">
+      <button class="btn" onclick="closeModal('settingsModal')">取消</button>
+      <button class="btn btn-p" onclick="saveSettings()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- import modal -->
+<div class="modal-bg" id="importModal">
+  <div class="modal">
+    <h2>导入数据</h2>
+    <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()"
+         ondragover="event.preventDefault();this.classList.add('dragover')"
+         ondragleave="this.classList.remove('dragover')"
+         ondrop="event.preventDefault();this.classList.remove('dragover');handleFile(event.dataTransfer.files[0])">
+      <p>拖拽 JSON / CSV 文件到此处</p>
+      <p style="margin-top:8px;font-size:12px">或点击选择文件</p>
+    </div>
+    <input type="file" id="fileInput" accept=".json,.csv" style="display:none" onchange="handleFile(this.files[0])">
+    <div class="ma">
+      <button class="btn" onclick="closeModal('importModal')">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- share modal -->
+<div class="modal-bg" id="shareModal">
+  <div class="modal">
+    <h2>分享链接</h2>
+    <div id="shareContent"></div>
+    <div class="ma">
+      <button class="btn" onclick="closeModal('shareModal')">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ====== state ====== */
+const STORE_KEY = 'shared_table_data';
+const SETTINGS_KEY = 'shared_table_settings';
+const DEFAULT_COLS = ['序号', '姓名', '联系方式', '备注'];
+
+let S = { columns: [...DEFAULT_COLS], rows: [] };
+let selectedRows = new Set();
+let undoStack = [];
+let cloudApp = null, cloudDB = null, cloudCol = null;
+let settings = { mode: 'local', envId: '', tableName: '默认表格' };
+let saveTimer = null;
+
+/* ====== init ====== */
+function init() {
+  loadSettings();
+  if (settings.mode === 'cloud' && settings.envId) {
+    initCloud();
+  } else {
+    loadLocal();
+    render();
+  }
+  checkURLData();
+  setupAutoSave();
+}
+
+/* ====== local storage ====== */
+function loadLocal() {
+  try {
+    const d = localStorage.getItem(STORE_KEY);
+    if (d) { S = JSON.parse(d); return; }
+  } catch(e) {}
+  S = { columns: [...DEFAULT_COLS], rows: Array(5).fill(null).map(() => ['','','','']) };
+}
+
+function saveLocal() {
+  localStorage.setItem(STORE_KEY, JSON.stringify(S));
+  updateSavedAt();
+}
+
+/* ====== cloud ====== */
+function initCloud() {
+  const s = document.createElement('script');
+  s.src = 'https://unpkg.com/@cloudbase/js-sdk/dist/cloudbase.full.js';
+  s.onload = () => connectCloud();
+  s.onerror = () => { toast('CloudBase SDK 加载失败，使用本地模式', 'err'); loadLocal(); render(); };
+  document.head.appendChild(s);
+}
+
+async function connectCloud() {
+  try {
+    cloudApp = cloudbase.init({ env: settings.envId });
+    const auth = cloudApp.auth({ persistence: 'local' });
+    if (!auth.hasLoginState()) await auth.anonymousAuthProvider().signIn();
+    cloudDB = cloudApp.database();
+    cloudCol = cloudDB.collection('shared_tables');
+    await loadCloud();
+    setStatus(true);
+    toast('已连接云端', 'ok');
+  } catch(e) {
+    console.error(e);
+    toast('云端连接失败: ' + e.message, 'err');
+    loadLocal();
+  }
+  render();
+}
+
+async function loadCloud() {
+  try {
+    const res = await cloudCol.where({ name: settings.tableName }).get();
+    if (res.data && res.data.length > 0) {
+      const d = res.data[0];
+      S = { columns: d.columns || [...DEFAULT_COLS], rows: d.rows || [], _id: d._id };
+    } else {
+      S = { columns: [...DEFAULT_COLS], rows: Array(5).fill(null).map(() => ['','','','']) };
+      const res2 = await cloudCol.add({ name: settings.tableName, columns: S.columns, rows: S.rows, updatedAt: cloudDB.serverDate() });
+      S._id = res2.id;
+    }
+  } catch(e) { throw e; }
+}
+
+async function saveCloud() {
+  if (!cloudCol) return;
+  try {
+    const { _id, ...data } = S;
+    data.updatedAt = cloudDB.serverDate();
+    if (_id) {
+      await cloudCol.doc(_id).update(data);
+    } else {
+      const res = await cloudCol.add({ name: settings.tableName, ...data });
+      S._id = res.id;
+    }
+    setStatus(true);
+  } catch(e) {
+    toast('保存失败: ' + e.message, 'err');
+    setStatus(false);
+  }
+}
+
+function setStatus(connected) {
+  const el = document.getElementById('status');
+  if (settings.mode === 'cloud') {
+    el.className = 'status' + (connected ? ' on' : '');
+    el.innerHTML = `<span class="dot"></span>${connected ? '已同步' : '连接中...'}`;
+  } else {
+    el.className = 'status';
+    el.innerHTML = '<span class="dot"></span>本地模式';
+  }
+}
+
+function updateSavedAt() {
+  const now = new Date();
+  document.getElementById('savedAt').textContent = '已保存 ' + now.toLocaleTimeString('zh-CN', {hour:'2-digit',minute:'2-digit'});
+}
+
+/* ====== render ====== */
+function render() {
+  renderHead();
+  renderBody();
+  updateInfo();
+}
+
+function renderHead() {
+  const th = document.getElementById('thead');
+  let h = '<tr><th><input type="checkbox" onchange="toggleAll(this.checked)"></th>';
+  S.columns.forEach((c, i) => {
+    h += `<th><span class="col-del" title="删除此列" onclick="deleteColumn(${i})">&times;</span><span contenteditable="true" class="editable" onblur="renameColumn(${i},this.textContent)">${esc(c)}</span></th>`;
+  });
+  h += '</tr>';
+  th.innerHTML = h;
+}
+
+function renderBody() {
+  const tb = document.getElementById('tbody');
+  let h = '';
+  S.rows.forEach((row, ri) => {
+    const sel = selectedRows.has(ri) ? ' selected' : '';
+    h += `<tr class="${sel}">`;
+    h += `<td><input type="checkbox" ${selectedRows.has(ri)?'checked':''} onchange="toggleRow(${ri},this.checked)"></td>`;
+    S.columns.forEach((_, ci) => {
+      const v = row[ci] != null ? row[ci] : '';
+      h += `<td contenteditable="true" data-placeholder="..." onblur="onEdit(${ri},${ci},this)" onkeydown="cellKey(event,${ri},${ci})">${esc(String(v))}</td>`;
+    });
+    h += '</tr>';
+  });
+  tb.innerHTML = h;
+}
+
+function updateInfo() {
+  document.getElementById('info').textContent = `${S.rows.length} 行 · ${S.columns.length} 列`;
+}
+
+/* ====== CRUD ====== */
+function addRow() {
+  pushUndo();
+  S.rows.push(S.columns.map(() => ''));
+  render();
+  save();
+  const tb = document.getElementById('tbody');
+  const last = tb.lastElementChild;
+  if (last) last.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function addColumn() {
+  const name = prompt('列名：');
+  if (!name) return;
+  pushUndo();
+  S.columns.push(name);
+  S.rows.forEach(r => r.push(''));
+  render();
+  save();
+}
+
+function deleteSelected() {
+  if (selectedRows.size === 0) { toast('请先勾选要删除的行', 'info'); return; }
+  if (!confirm(`确定删除 ${selectedRows.size} 行？`)) return;
+  pushUndo();
+  const sorted = [...selectedRows].sort((a,b) => b - a);
+  sorted.forEach(i => S.rows.splice(i, 1));
+  selectedRows.clear();
+  render();
+  save();
+  toast('已删除', 'ok');
+}
+
+function deleteColumn(idx) {
+  if (S.columns.length <= 1) { toast('至少保留一列', 'info'); return; }
+  pushUndo();
+  S.columns.splice(idx, 1);
+  S.rows.forEach(r => r.splice(idx, 1));
+  render();
+  save();
+}
+
+function renameColumn(idx, val) {
+  val = val.trim();
+  if (val && S.columns[idx] !== val) {
+    S.columns[idx] = val;
+    save();
+  }
+}
+
+function onEdit(ri, ci, el) {
+  const v = el.textContent.trim();
+  if (S.rows[ri][ci] !== v) {
+    S.rows[ri][ci] = v;
+    save();
+  }
+}
+
+function cellKey(e, ri, ci) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    e.target.blur();
+    const next = ri + 1;
+    if (next < S.rows.length) {
+      const cell = document.getElementById('tbody').rows[next]?.cells[ci + 1];
+      if (cell) { cell.focus(); }
+    }
+  }
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    e.target.blur();
+    const nextCol = ci + 1;
+    if (nextCol < S.columns.length) {
+      const cell = document.getElementById('tbody').rows[ri]?.cells[nextCol + 1];
+      if (cell) cell.focus();
+    } else if (ri + 1 < S.rows.length) {
+      const cell = document.getElementById('tbody').rows[ri + 1]?.cells[1];
+      if (cell) cell.focus();
+    }
+  }
+}
+
+function toggleRow(ri, checked) {
+  if (checked) selectedRows.add(ri); else selectedRows.delete(ri);
+  const row = document.getElementById('tbody').rows[ri];
+  if (row) row.className = checked ? 'selected' : '';
+}
+
+function toggleAll(checked) {
+  selectedRows.clear();
+  if (checked) S.rows.forEach((_, i) => selectedRows.add(i));
+  renderBody();
+}
+
+/* ====== undo ====== */
+function pushUndo() {
+  undoStack.push(JSON.parse(JSON.stringify(S)));
+  if (undoStack.length > 30) undoStack.shift();
+}
+
+function undoAction() {
+  if (undoStack.length === 0) { toast('没有可撤销的操作', 'info'); return; }
+  S = undoStack.pop();
+  selectedRows.clear();
+  render();
+  save();
+  toast('已撤销', 'ok');
+}
+
+/* ====== save ====== */
+function save() {
+  if (settings.mode === 'cloud' && cloudCol) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveCloud, 500);
+  } else {
+    saveLocal();
+  }
+}
+
+function setupAutoSave() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (settings.mode === 'local') saveLocal();
+      else saveCloud();
+    }
+  });
+}
+
+/* ====== export ====== */
+function exportCSV() {
+  const bom = '﻿';
+  let csv = bom + S.columns.map(c => `"${c.replace(/"/g,'""')}"`).join(',') + '\n';
+  S.rows.forEach(row => {
+    csv += row.map(v => `"${String(v||'').replace(/"/g,'""')}"`).join(',') + '\n';
+  });
+  download(csv, `${settings.tableName || '表格'}_${dateStr()}.csv`, 'text/csv;charset=utf-8');
+  toast('CSV 已下载', 'ok');
+}
+
+function exportJSON() {
+  const json = JSON.stringify({ columns: S.columns, rows: S.rows }, null, 2);
+  download(json, `${settings.tableName || '表格'}_${dateStr()}.json`, 'application/json');
+  toast('JSON 已下载', 'ok');
+}
+
+function download(content, filename, type) {
+  const blob = new Blob([content], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function dateStr() {
+  const d = new Date();
+  return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+}
+
+/* ====== import ====== */
+function showImport() { showModal('importModal'); }
+
+function handleFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const text = e.target.result;
+    if (file.name.endsWith('.csv')) {
+      importCSV(text);
+    } else {
+      try {
+        const data = JSON.parse(text);
+        pushUndo();
+        if (data.columns) S.columns = data.columns;
+        if (data.rows) S.rows = data.rows;
+        render();
+        save();
+        toast(`已导入 ${S.rows.length} 行`, 'ok');
+        closeModal('importModal');
+      } catch(err) {
+        toast('JSON 格式错误: ' + err.message, 'err');
+      }
+    }
+  };
+  reader.readAsText(file);
+}
+
+function importCSV(text) {
+  const lines = text.trim().split('\n');
+  if (lines.length < 1) { toast('CSV 为空', 'err'); return; }
+  pushUndo();
+  const parse = line => {
+    const result = [];
+    let current = '', inQuote = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (inQuote) {
+        if (ch === '"' && line[i+1] === '"') { current += '"'; i++; }
+        else if (ch === '"') inQuote = false;
+        else current += ch;
+      } else {
+        if (ch === '"') inQuote = true;
+        else if (ch === ',') { result.push(current.trim()); current = ''; }
+        else current += ch;
+      }
+    }
+    result.push(current.trim());
+    return result;
+  };
+  S.columns = parse(lines[0].replace(/^﻿/, ''));
+  S.rows = lines.slice(1).map(l => parse(l));
+  render();
+  save();
+  toast(`已导入 ${S.rows.length} 行`, 'ok');
+  closeModal('importModal');
+}
+
+/* ====== share ====== */
+function shareLink() {
+  const data = JSON.stringify(S);
+  try {
+    const encoded = btoa(unescape(encodeURIComponent(data)));
+    if (encoded.length > 3000) {
+      document.getElementById('shareContent').innerHTML = `
+        <p style="margin-bottom:12px">数据量较大，建议通过以下方式分享：</p>
+        <p>1. 点击「导出JSON」下载文件，发送给对方</p>
+        <p>2. 对方点击「导入」选择文件即可</p>
+        <p style="margin-top:12px;color:var(--muted);font-size:13px">如需多人在线协作，请在设置中配置腾讯云开发</p>
+      `;
+      showModal('shareModal');
+      return;
+    }
+    const url = location.origin + location.pathname + '#data=' + encoded;
+    document.getElementById('shareContent').innerHTML = `
+      <p style="margin-bottom:8px;font-size:13px;color:var(--muted)">复制以下链接发送给对方：</p>
+      <div style="display:flex;gap:8px">
+        <input readonly value="${esc(url)}" style="flex:1;padding:8px;border:1px solid var(--border);border-radius:var(--radius);font-size:12px" id="shareUrl">
+        <button class="btn btn-p" onclick="copyShare()">复制</button>
+      </div>
+      <p style="margin-top:8px;font-size:12px;color:var(--muted)">注意：此链接包含当前所有数据快照。对方编辑后需重新分享。</p>
+    `;
+    showModal('shareModal');
+  } catch(e) {
+    toast('生成链接失败', 'err');
+  }
+}
+
+function copyShare() {
+  const input = document.getElementById('shareUrl');
+  input.select();
+  navigator.clipboard.writeText(input.value).then(() => toast('已复制到剪贴板', 'ok')).catch(() => {
+    document.execCommand('copy');
+    toast('已复制', 'ok');
+  });
+}
+
+function checkURLData() {
+  const hash = location.hash;
+  if (hash.startsWith('#data=')) {
+    try {
+      const encoded = hash.slice(6);
+      const json = decodeURIComponent(escape(atob(encoded)));
+      const data = JSON.parse(json);
+      if (data.columns && data.rows) {
+        S = data;
+        render();
+        save();
+        toast('已加载分享的数据', 'ok');
+        history.replaceState(null, '', location.pathname);
+      }
+    } catch(e) { console.warn('URL data parse error', e); }
+  }
+}
+
+/* ====== settings ====== */
+function loadSettings() {
+  try {
+    const d = localStorage.getItem(SETTINGS_KEY);
+    if (d) Object.assign(settings, JSON.parse(d));
+  } catch(e) {}
+}
+
+function showSettings() {
+  document.getElementById('modeSelect').value = settings.mode;
+  document.getElementById('envId').value = settings.envId;
+  document.getElementById('tableName').value = settings.tableName;
+  toggleCloudFields();
+  showModal('settingsModal');
+}
+
+function toggleCloudFields() {
+  document.getElementById('cloudFields').style.display =
+    document.getElementById('modeSelect').value === 'cloud' ? 'block' : 'none';
+}
+
+function saveSettings() {
+  const prev = { ...settings };
+  settings.mode = document.getElementById('modeSelect').value;
+  settings.envId = document.getElementById('envId').value.trim();
+  settings.tableName = document.getElementById('tableName').value.trim() || '默认表格';
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  closeModal('settingsModal');
+  toast('设置已保存', 'ok');
+
+  if (settings.mode === 'cloud' && settings.envId && (prev.mode !== 'cloud' || prev.envId !== settings.envId)) {
+    initCloud();
+    render();
+  } else if (settings.mode === 'local' && prev.mode === 'cloud') {
+    cloudCol = null;
+    setStatus(false);
+    loadLocal();
+    render();
+  }
+}
+
+/* ====== modal / toast / util ====== */
+function showModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+document.querySelectorAll('.modal-bg').forEach(m => {
+  m.addEventListener('click', e => { if (e.target === m) m.classList.remove('show'); });
+});
+
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = msg;
+  document.getElementById('toastC').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 2500);
+}
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ====== keyboard shortcuts ====== */
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undoAction(); }
+  if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save(); toast('已保存', 'ok'); }
+});
+
+/* ====== go ====== */
+init();
+</script>
+</body>
+</html>
